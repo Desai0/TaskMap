@@ -1,0 +1,112 @@
+@page "{id:int}"
+@model TaskMap.Web.Pages.Tasks.EditModel
+@{
+    ViewData["Title"] = $"Редактирование задачи #{Model.TaskId}";
+}
+
+<section class="page-header">
+    <div>
+        <h1 class="page-title">Редактирование задачи #@Model.TaskId</h1>
+        <p class="page-subtitle">@Model.ProjectName</p>
+    </div>
+    <div class="page-header__actions">
+        <a asp-page="/Tasks/Details" asp-route-id="@Model.TaskId" class="btn btn--ghost">К задаче</a>
+        <a asp-page="/Projects/Board" asp-route-id="@Model.ProjectId" class="btn btn--secondary">К доске</a>
+    </div>
+</section>
+
+<div class="card-panel form-panel">
+    <form method="post" asp-route-id="@Model.TaskId" class="form-stack" aria-labelledby="edit-task-form-title">
+        <span id="edit-task-form-title" class="visually-hidden">Форма редактирования задачи</span>
+        <div asp-validation-summary="ModelOnly" class="validation-summary" role="alert"></div>
+
+        <div class="form-field">
+            <label asp-for="Input.Title">Название задачи <span aria-hidden="true">*</span></label>
+            <input asp-for="Input.Title" required minlength="3" maxlength="200" />
+            <span asp-validation-for="Input.Title" class="field-error"></span>
+        </div>
+
+        <div class="form-field">
+            <label asp-for="Input.Description">Описание</label>
+            <textarea asp-for="Input.Description" rows="6" maxlength="4000"></textarea>
+            <span asp-validation-for="Input.Description" class="field-error"></span>
+        </div>
+
+        <div class="form-grid-3">
+            <div class="form-field">
+                <label asp-for="Input.Status">Статус</label>
+                <select asp-for="Input.Status">
+                    @foreach (var status in TaskUiHelpers.OrderedStatuses)
+                    {
+                        <option value="@status">@TaskUiHelpers.StatusName(status)</option>
+                    }
+                </select>
+                <span asp-validation-for="Input.Status" class="field-error"></span>
+            </div>
+
+            <div class="form-field">
+                <label asp-for="Input.Priority">Приоритет</label>
+                <select asp-for="Input.Priority">
+                    @foreach (var priority in TaskUiHelpers.OrderedPriorities)
+                    {
+                        <option value="@priority">@TaskUiHelpers.PriorityName(priority)</option>
+                    }
+                </select>
+                <span asp-validation-for="Input.Priority" class="field-error"></span>
+            </div>
+
+            <div class="form-field">
+                <label asp-for="Input.AssigneeId">Исполнитель</label>
+                <select asp-for="Input.AssigneeId" asp-items="Model.AssigneeOptions"></select>
+                <span asp-validation-for="Input.AssigneeId" class="field-error"></span>
+            </div>
+        </div>
+
+        <div class="form-grid-2">
+            <div class="form-field">
+                <label asp-for="Input.StartDate">Дата начала</label>
+                <input asp-for="Input.StartDate" type="date" />
+                <span asp-validation-for="Input.StartDate" class="field-error"></span>
+            </div>
+
+            <div class="form-field">
+                <label asp-for="Input.DueDate">Срок выполнения</label>
+                <input asp-for="Input.DueDate" type="date" />
+                <span asp-validation-for="Input.DueDate" class="field-error"></span>
+            </div>
+        </div>
+
+        @if (Model.AvailableLabels.Count > 0)
+        {
+            <fieldset class="fieldset-group">
+                <legend>Пометки</legend>
+                <div class="label-checkbox-grid">
+                    @foreach (var label in Model.AvailableLabels)
+                    {
+                        var checkboxId = $"edit-label-{label.Id}";
+                        var isChecked = Model.Input.SelectedLabelIds.Contains(label.Id);
+                        <div class="label-checkbox-item">
+                            <input type="checkbox"
+                                   id="@checkboxId"
+                                   name="Input.SelectedLabelIds"
+                                   value="@label.Id"
+                                   checked="@isChecked" />
+                            <label for="@checkboxId">
+                                <span class="label-chip label-chip--@TaskUiHelpers.SafeLabelColorToken(label.ColorToken)">@label.Name</span>
+                                @if (!string.IsNullOrWhiteSpace(label.Description))
+                                {
+                                    <span class="label-checkbox-desc">@label.Description</span>
+                                }
+                            </label>
+                        </div>
+                    }
+                </div>
+            </fieldset>
+        }
+
+        <div class="form-actions">
+            <button type="submit" class="btn btn--primary">Сохранить изменения</button>
+            <a asp-page="/Tasks/Details" asp-route-id="@Model.TaskId" class="btn btn--ghost">Отмена</a>
+        </div>
+    </form>
+</div>

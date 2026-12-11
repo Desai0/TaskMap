@@ -1,0 +1,180 @@
+@page
+@model TaskMap.Web.Pages.Profile.IndexModel
+@{
+    ViewData["Title"] = "Профиль и уведомления";
+}
+
+<section class="page-header">
+    <div>
+        <h1 class="page-title">Профиль и уведомления</h1>
+        <p class="page-subtitle">
+            @Model.Email · Роли: @string.Join(", ", Model.UserRoles)
+        </p>
+    </div>
+    <div class="page-header__actions">
+        <a asp-page="/Tasks/Create" class="btn btn--primary">
+            <svg class="icon" aria-hidden="true">
+                <use href="/icons/sprite.svg#plus"></use>
+            </svg>
+            <span>Новая задача</span>
+        </a>
+    </div>
+</section>
+
+<div class="profile-grid">
+    <section class="card-panel">
+        <h2 class="panel-title">Настройки профиля</h2>
+        <form method="post" class="form-stack" aria-labelledby="profile-form-heading">
+            <span id="profile-form-heading" class="visually-hidden">Редактирование профиля</span>
+            <div asp-validation-summary="ModelOnly" class="validation-summary" role="alert"></div>
+
+            <div class="form-field">
+                <label asp-for="Input.FullName">Имя и фамилия <span aria-hidden="true">*</span></label>
+                <input asp-for="Input.FullName" autocomplete="name" required minlength="2" maxlength="120" />
+                <span asp-validation-for="Input.FullName" class="field-error"></span>
+            </div>
+
+            <div class="form-field">
+                <label asp-for="Input.JobTitle">Должность / специализация</label>
+                <input asp-for="Input.JobTitle" autocomplete="organization-title" maxlength="80" />
+                <span asp-validation-for="Input.JobTitle" class="field-error"></span>
+            </div>
+
+            <fieldset class="fieldset-group">
+                <legend>Цвет аватара</legend>
+                <div class="avatar-picker">
+                    @foreach (var (token, label) in TaskUiHelpers.AvatarPalette)
+                    {
+                        var radioId = $"avatar-opt-{token}";
+                        <div class="avatar-picker__item">
+                            <input type="radio"
+                                   id="@radioId"
+                                   name="Input.AvatarToken"
+                                   value="@token"
+                                   checked="@(string.Equals(Model.Input.AvatarToken, token, StringComparison.OrdinalIgnoreCase))" />
+                            <label for="@radioId" class="avatar-picker__label">
+                                <span class="avatar avatar--sm avatar--@token" aria-hidden="true">
+                                    @TaskUiHelpers.GetInitials(Model.Input.FullName)
+                                </span>
+                                <span>@label</span>
+                            </label>
+                        </div>
+                    }
+                </div>
+            </fieldset>
+
+            <button type="submit" class="btn btn--primary">Сохранить профиль</button>
+        </form>
+    </section>
+
+    <section class="card-panel" aria-labelledby="notifications-heading">
+        <div class="panel-header">
+            <h2 id="notifications-heading" class="panel-title">
+                Уведомления (<span id="profile-unread-count">@Model.UnreadCount</span> непрочитанных)
+            </h2>
+            <button type="button"
+                    class="btn btn--secondary btn--sm"
+                    id="mark-all-read-btn"
+                    disabled="@(Model.UnreadCount == 0)">
+                Прочитать все
+            </button>
+        </div>
+
+        @if (Model.Notifications.Count == 0)
+        {
+            <p class="muted-text">Уведомлений пока нет</p>
+        }
+        else
+        {
+            <ul class="notification-list" id="notifications-list">
+                @foreach (var n in Model.Notifications)
+                {
+                    <li class="notification-item @(n.IsRead ? "notification-item--read" : "notification-item--unread")"
+                        data-notification-id="@n.Id">
+                        <div class="notification-item__content">
+                            <div class="notification-item__top">
+                                <span class="event-pill">@TaskUiHelpers.NotificationTypeName(n.EventType)</span>
+                                <time class="notification-item__time tabular">@TaskUiHelpers.FormatUtcDateTime(n.CreatedAt)</time>
+                            </div>
+                            <p class="notification-item__message">@n.Message</p>
+                            <div class="notification-item__links">
+                                @if (n.TaskItemId.HasValue)
+                                {
+                                    <a asp-page="/Tasks/Details" asp-route-id="@n.TaskItemId.Value" class="btn-link">
+                                        Открыть задачу #@n.TaskItemId.Value
+                                    </a>
+                                }
+                                @if (n.ProjectId.HasValue)
+                                {
+                                    <a asp-page="/Projects/Board" asp-route-id="@n.ProjectId.Value" class="btn-link">
+                                        Доска проекта @(n.Project?.Key ?? "")
+                                    </a>
+                                }
+                            </div>
+                        </div>
+
+                        <div class="notification-item__actions">
+                            @if (!n.IsRead)
+                            {
+                                <button type="button"
+                                        class="btn btn--ghost btn--xs mark-read-btn"
+                                        data-notification-id="@n.Id">
+                                    Отметить прочитанным
+                                </button>
+                            }
+                            else
+                            {
+                                <span class="read-badge">Прочитано</span>
+                            }
+                        </div>
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+</div>
+
+<section class="section-block">
+    <div class="section-header">
+        <h2 class="section-title">Мои созданные задачи (@Model.MyCreatedTasks.Count)</h2>
+    </div>
+
+    @if (Model.MyCreatedTasks.Count == 0)
+    {
+        <div class="empty-state">
+            <p>Вы ещё не создали ни одной задачи</p>
+            <a asp-page="/Tasks/Create" class="btn btn--primary btn--sm">Создать первую задачу</a>
+        </div>
+    }
+    else
+    {
+        <ul class="activity-list">
+            @foreach (var task in Model.MyCreatedTasks)
+            {
+                <li class="activity-item activity-item--wide">
+                    <div class="activity-item__main">
+                        <div class="activity-item__badges">
+                            <span class="project-key project-key--sm">@task.Project.Key-@task.Id</span>
+                            <span class="status-pill">
+                                <span class="status-dot status-dot--@TaskUiHelpers.StatusCssModifier(task.Status)" aria-hidden="true"></span>
+                                <span>@TaskUiHelpers.StatusName(task.Status)</span>
+                            </span>
+                            <span class="priority-badge priority-badge--@TaskUiHelpers.PriorityCssModifier(task.Priority)">
+                                @TaskUiHelpers.PriorityName(task.Priority)
+                            </span>
+                        </div>
+                        <a asp-page="/Tasks/Details" asp-route-id="@task.Id" class="activity-item__title">@task.Title</a>
+                    </div>
+                    <div class="activity-item__meta">
+                        <a asp-page="/Tasks/Edit" asp-route-id="@task.Id" class="btn btn--ghost btn--xs">Редактировать</a>
+                        <a asp-page="/Projects/Board" asp-route-id="@task.ProjectId" class="btn btn--secondary btn--xs">На доске</a>
+                    </div>
+                </li>
+            }
+        </ul>
+    }
+</section>
+
+@section Scripts {
+    <script src="~/js/profile.js" asp-append-version="true" defer></script>
+}

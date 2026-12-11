@@ -1,0 +1,29 @@
+# Build & test outputs
+bin/
+obj/
+out/
+TestResults/
+artifacts/
+
+# IDE & editor files
+.vs/
+.vscode/*.log
+.idea/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+# SQLite runtime database
+*.db
+*.db-shm
+*.db-wal
+*.sqlite*
+
+# Data Protection runtime keys
+App_Data/
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db

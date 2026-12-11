@@ -1,0 +1,13 @@
+@page
+@model TaskMap.Web.Pages.Account.LogoutModel
+@{
+    ViewData["Title"] = "Выход";
+}
+
+<section class="status-page">
+    <h1>Выход из системы</h1>
+    <p class="page-subtitle">Выход из учётной записи выполняется только через POST-запрос.</p>
+    <form method="post" asp-page="/Account/Logout">
+        <button type="submit" class="btn btn--primary">Подтвердить выход</button>
+    </form>
+</section>

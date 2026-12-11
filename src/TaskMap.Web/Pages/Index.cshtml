@@ -1,0 +1,197 @@
+﻿@page
+@model IndexModel
+@{
+    ViewData["Title"] = "Проекты и рабочее пространство";
+}
+
+<section class="workspace-header">
+    <div>
+        <h1 class="page-title">Проекты</h1>
+        <p class="workspace-summary">
+            <span>@Model.Projects.Count проекта</span>
+            <span class="workspace-summary__sep" aria-hidden="true">·</span>
+            <span>@Model.TotalTasksCount задач всего</span>
+            <span class="workspace-summary__sep" aria-hidden="true">·</span>
+            <span>@Model.InProgressCount в работе и ревью</span>
+            <span class="workspace-summary__sep" aria-hidden="true">·</span>
+            <span>@Model.DoneCount завершено</span>
+        </p>
+    </div>
+    <div class="page-header__actions">
+        @if (User.Identity?.IsAuthenticated == true)
+        {
+            <a asp-page="/Tasks/Create" class="btn btn--primary">
+                <svg class="icon" aria-hidden="true">
+                    <use href="/icons/sprite.svg#plus"></use>
+                </svg>
+                <span>Новая задача</span>
+            </a>
+        }
+        else
+        {
+            <a asp-page="/Account/Login" class="btn btn--primary">Войти</a>
+        }
+    </div>
+</section>
+
+<div class="workspace-grid">
+    <section aria-labelledby="projects-heading">
+        <div class="section-header">
+            <h2 id="projects-heading" class="section-title">Доски проектов</h2>
+            <p class="section-meta">Kanban и дорожная карта по каждому направлению</p>
+        </div>
+
+        @if (Model.Projects.Count == 0)
+        {
+            <div class="empty-state">
+                <p>Проекты пока не созданы</p>
+            </div>
+        }
+        else
+        {
+            <div class="projects-grid">
+                @foreach (var project in Model.Projects)
+                {
+                    var total = Math.Max(1, project.TotalTasks);
+                    var segments = new (string Mod, string Label, int Count)[]
+                    {
+                        ("backlog", "Бэклог", project.BacklogCount),
+                        ("todo", "К выполнению", project.TodoCount),
+                        ("inprogress", "В работе", project.InProgressCount),
+                        ("inreview", "На ревью", project.InReviewCount),
+                        ("done", "Готово", project.DoneCount)
+                    };
+
+                    <article class="project-card">
+                        <div class="project-card__top">
+                            <span class="project-key">@project.Key</span>
+                            <span class="project-card__count tabular">@project.TotalTasks задач · @project.CompletionPercent% готово</span>
+                        </div>
+
+                        <h3 class="project-card__title">
+                            <a asp-page="/Projects/Board" asp-route-id="@project.Id" class="project-card__link">
+                                @project.Name
+                            </a>
+                        </h3>
+
+                        <p class="project-card__desc">@project.Description</p>
+
+                        <div class="project-distribution">
+                            <div class="status-bar" aria-label="Распределение задач по статусам">
+                                @foreach (var seg in segments)
+                                {
+                                    if (seg.Count > 0)
+                                    {
+                                        var pct = (seg.Count * 100.0 / total).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+                                        <span class="status-bar__seg status-bar__seg--@seg.Mod"
+                                              data-bar-pct="@pct"
+                                              title="@seg.Label: @seg.Count"></span>
+                                    }
+                                }
+                            </div>
+                            <ul class="status-legend">
+                                @foreach (var seg in segments)
+                                {
+                                    <li class="status-legend__item">
+                                        <span class="status-dot status-dot--@seg.Mod" aria-hidden="true"></span>
+                                        <span>@seg.Label @seg.Count</span>
+                                    </li>
+                                }
+                            </ul>
+                        </div>
+
+                        <div class="project-card__footer">
+                            <div class="owner-chip">
+                                <span class="avatar avatar--xs avatar--@project.OwnerAvatarToken" aria-hidden="true">
+                                    @TaskUiHelpers.GetInitials(project.OwnerName)
+                                </span>
+                                <span>@project.OwnerName</span>
+                            </div>
+                            <a asp-page="/Projects/Board" asp-route-id="@project.Id" class="btn btn--secondary btn--sm">
+                                Открыть карту
+                            </a>
+                        </div>
+                    </article>
+                }
+            </div>
+        }
+    </section>
+
+    <aside aria-labelledby="activity-heading">
+        <div class="section-header">
+            <h2 id="activity-heading" class="section-title">Недавняя активность</h2>
+            <p class="section-meta">Последние обновления</p>
+        </div>
+
+        @if (Model.RecentTasks.Count == 0)
+        {
+            <div class="empty-state">
+                <p>Задачи пока не добавлены</p>
+            </div>
+        }
+        else
+        {
+            <ul class="activity-list">
+                @foreach (var task in Model.RecentTasks)
+                {
+                    <li class="activity-item">
+                        <div class="activity-item__main">
+                            <div class="activity-item__badges">
+                                <span class="project-key project-key--sm">@task.ProjectKey-@task.Id</span>
+                                <span class="status-pill">
+                                    <span class="status-dot status-dot--@TaskUiHelpers.StatusCssModifier(task.Status)" aria-hidden="true"></span>
+                                    <span>@TaskUiHelpers.StatusName(task.Status)</span>
+                                </span>
+                                <span class="priority-badge priority-badge--@TaskUiHelpers.PriorityCssModifier(task.Priority)">
+                                    @TaskUiHelpers.PriorityName(task.Priority)
+                                </span>
+                            </div>
+                            <a asp-page="/Tasks/Details" asp-route-id="@task.Id" class="activity-item__title">
+                                @task.Title
+                            </a>
+                            @if (task.Labels.Count > 0)
+                            {
+                                <div class="chip-row">
+                                    @foreach (var lbl in task.Labels)
+                                    {
+                                        <span class="label-chip label-chip--@lbl.ColorToken">@lbl.Name</span>
+                                    }
+                                </div>
+                            }
+                        </div>
+
+                        <div class="activity-item__meta">
+                            @if (!string.IsNullOrWhiteSpace(task.AssigneeName))
+                            {
+                                <span class="assignee-chip">
+                                    <span class="avatar avatar--xs avatar--@(task.AssigneeAvatarToken ?? "blue")" aria-hidden="true">
+                                        @TaskUiHelpers.GetInitials(task.AssigneeName)
+                                    </span>
+                                    <span>@task.AssigneeName</span>
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="muted-text">Без исполнителя</span>
+                            }
+                            <div class="activity-item__counts tabular">
+                                <span class="stat-inline" title="Голоса">
+                                    <svg class="icon" aria-hidden="true">
+                                        <use href="/icons/sprite.svg#chevron-up"></use>
+                                    </svg>
+                                    <span>@task.VoteCount</span>
+                                </span>
+                                <span class="stat-inline" title="Комментарии">
+                                    <svg class="icon" aria-hidden="true">
+                                        <use href="/icons/sprite.svg#message-square"></use>
+                                    </svg>
+                                    <span>@task.CommentCount</span>
+                                </span>
+                            </div>
+                        </div>
+                    </li>
+                }
+            </ul>
+        }
+    </aside>
+</div>

@@ -1,0 +1,206 @@
+### TaskMap REST API (v1 & v2) HTTP Test Suite
+### Compatible with VS Code REST Client, Visual Studio .http editor, and JetBrains HTTP Client.
+### Note: If running via `dotnet run --project src/TaskMap.Web`, default launchSettings URL is http://localhost:5096 (or https://localhost:7152).
+
+@baseUrl = http://localhost:5000
+@adminToken = {{adminLogin.response.body.accessToken}}
+@userToken = {{userLogin.response.body.accessToken}}
+@createdTaskId = {{createTaskV1.response.body.id}}
+@createdTaskV2Id = {{createTaskV2.response.body.id}}
+
+### ---------------------------------------------------------------------------
+### 1. Unauthorized check (expect 401 Unauthorized)
+### ---------------------------------------------------------------------------
+
+GET {{baseUrl}}/api/v1/tasks
+Accept: application/json
+
+### ---------------------------------------------------------------------------
+### 2. Authentication (JWT Login)
+### ---------------------------------------------------------------------------
+
+### Login as Admin (expect 200 OK + Bearer token)
+# @name adminLogin
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+Accept: application/json
+
+{
+  "email": "admin@taskmap.local",
+  "password": "Admin123!"
+}
+
+### Login as regular User Alice (expect 200 OK + Bearer token)
+# @name userLogin
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+Accept: application/json
+
+{
+  "email": "alice@taskmap.local",
+  "password": "User123!"
+}
+
+### Invalid login credentials (expect 401 Unauthorized ProblemDetails)
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+Accept: application/json
+
+{
+  "email": "alice@taskmap.local",
+  "password": "WrongPassword!"
+}
+
+### ---------------------------------------------------------------------------
+### 3. API v1 — Flat Task Contract (/api/v1/tasks)
+### ---------------------------------------------------------------------------
+
+### List tasks as regular User Alice (expect 200 OK — ONLY tasks created by Alice)
+GET {{baseUrl}}/api/v1/tasks
+Authorization: Bearer {{userToken}}
+Accept: application/json
+
+### List tasks as Admin (expect 200 OK — ALL tasks across all users)
+GET {{baseUrl}}/api/v1/tasks
+Authorization: Bearer {{adminToken}}
+Accept: application/json
+
+### Filter v1 tasks by project and status as Admin
+GET {{baseUrl}}/api/v1/tasks?projectId=1&status=InProgress
+Authorization: Bearer {{adminToken}}
+Accept: application/json
+
+### Create a task in v1 as Alice (expect 201 Created + Location header)
+# @name createTaskV1
+POST {{baseUrl}}/api/v1/tasks
+Authorization: Bearer {{userToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "projectId": 1,
+  "title": "Document API v1 contract in OpenAPI",
+  "description": "Ensure all v1 endpoints expose XML summaries and ProblemDetails schemas.",
+  "status": "Todo",
+  "priority": "High",
+  "dueDate": "2026-12-30",
+  "labelIds": [2, 5]
+}
+
+### Invalid payload in v1 (expect 400 Bad Request ValidationProblemDetails)
+POST {{baseUrl}}/api/v1/tasks
+Authorization: Bearer {{userToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "projectId": 0,
+  "title": "ab",
+  "status": "Todo",
+  "priority": "High"
+}
+
+### Get created task by ID in v1 (expect 200 OK)
+GET {{baseUrl}}/api/v1/tasks/{{createdTaskId}}
+Authorization: Bearer {{userToken}}
+Accept: application/json
+
+### Update created task in v1 (expect 200 OK + triggers SignalR status change & update)
+PUT {{baseUrl}}/api/v1/tasks/{{createdTaskId}}
+Authorization: Bearer {{userToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "title": "Document API v1 contract in OpenAPI (Updated)",
+  "description": "Updated description after reviewing Swagger v1 output.",
+  "status": "InProgress",
+  "priority": "Critical",
+  "dueDate": "2026-12-31",
+  "labelIds": [3, 5]
+}
+
+### Attempt to access Admin's seeded task #1 as Alice (expect 403 Forbidden ProblemDetails)
+GET {{baseUrl}}/api/v1/tasks/1
+Authorization: Bearer {{userToken}}
+Accept: application/json
+
+### Delete created task in v1 (expect 204 No Content)
+DELETE {{baseUrl}}/api/v1/tasks/{{createdTaskId}}
+Authorization: Bearer {{userToken}}
+
+### ---------------------------------------------------------------------------
+### 4. API v2 — Enriched Paged Contract (/api/v2/tasks)
+### ---------------------------------------------------------------------------
+
+### List enriched tasks with pagination as Admin (expect 200 OK with PagedResponse<TaskV2Dto>)
+GET {{baseUrl}}/api/v2/tasks?page=1&pageSize=5
+Authorization: Bearer {{adminToken}}
+Accept: application/json
+
+### List enriched tasks filtered by labelId as Alice (expect 200 OK — ONLY Alice's tasks)
+GET {{baseUrl}}/api/v2/tasks?labelId=5&page=1&pageSize=10
+Authorization: Bearer {{userToken}}
+Accept: application/json
+
+### Create an enriched task in v2 as Alice (expect 201 Created + Location header)
+# @name createTaskV2
+POST {{baseUrl}}/api/v2/tasks
+Authorization: Bearer {{userToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "projectId": 2,
+  "title": "Add roadmap timeline milestones in API v2",
+  "description": "Expose schedule start/due dates, overdue status, metrics, and rich label tokens.",
+  "status": "Todo",
+  "priority": "High",
+  "position": 0,
+  "startDate": "2026-12-15",
+  "dueDate": "2026-12-28",
+  "labelIds": [2, 4]
+}
+
+### Invalid schedule range in v2 where dueDate < startDate (expect 400 Bad Request ValidationProblemDetails)
+POST {{baseUrl}}/api/v2/tasks
+Authorization: Bearer {{userToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "projectId": 2,
+  "title": "Invalid schedule date order test",
+  "startDate": "2026-12-25",
+  "dueDate": "2026-12-10"
+}
+
+### Get created task by ID in v2 (expect 200 OK with schedule, metrics, user summaries, labels)
+GET {{baseUrl}}/api/v2/tasks/{{createdTaskV2Id}}
+Authorization: Bearer {{userToken}}
+Accept: application/json
+
+### Update created task in v2 (expect 200 OK)
+PUT {{baseUrl}}/api/v2/tasks/{{createdTaskV2Id}}
+Authorization: Bearer {{userToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "title": "Add roadmap timeline milestones in API v2 (In Review)",
+  "description": "Ready for QA verification.",
+  "status": "InReview",
+  "priority": "Critical",
+  "position": 1,
+  "startDate": "2026-12-15",
+  "dueDate": "2026-12-29",
+  "labelIds": [2, 4, 6]
+}
+
+### Attempt to delete Admin's seeded task #1 as Alice in v2 (expect 403 Forbidden ProblemDetails)
+DELETE {{baseUrl}}/api/v2/tasks/1
+Authorization: Bearer {{userToken}}
+
+### Delete created task in v2 (expect 204 No Content)
+DELETE {{baseUrl}}/api/v2/tasks/{{createdTaskV2Id}}
+Authorization: Bearer {{userToken}}

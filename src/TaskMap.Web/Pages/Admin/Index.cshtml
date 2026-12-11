@@ -1,0 +1,176 @@
+@page
+@model TaskMap.Web.Pages.Admin.IndexModel
+@{
+    ViewData["Title"] = "Админ-панель";
+}
+
+<section class="page-header">
+    <div>
+        <h1 class="page-title">Администрирование</h1>
+        <p class="page-subtitle">Управление ролями пользователей, проектами и каталогом пометок</p>
+    </div>
+</section>
+
+<section class="card-panel section-block">
+    <h2 class="panel-title">Пользователи и роли</h2>
+    <div class="table-wrap">
+        <table class="data-table">
+            <caption class="visually-hidden">Список пользователей и их ролей в TaskMap</caption>
+            <thead>
+                <tr>
+                    <th scope="col">Пользователь</th>
+                    <th scope="col">Email</th>
+                    <th scope="col">Текущая роль</th>
+                    <th scope="col">Изменить роль</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var user in Model.Users)
+                {
+                    <tr data-user-row="@user.Id">
+                        <th scope="row">
+                            <div class="table-user-cell">
+                                <span class="avatar avatar--xs avatar--@user.AvatarToken" aria-hidden="true">
+                                    @TaskUiHelpers.GetInitials(user.FullName)
+                                </span>
+                                <div>
+                                    <strong>@user.FullName</strong>
+                                    @if (!string.IsNullOrWhiteSpace(user.JobTitle))
+                                    {
+                                        <span class="muted-text table-sub">@user.JobTitle</span>
+                                    }
+                                </div>
+                            </div>
+                        </th>
+                        <td>@user.Email</td>
+                        <td>
+                            <span class="role-badge role-badge--@user.Role.ToLowerInvariant()" data-user-role-badge="@user.Id">
+                                @user.Role
+                            </span>
+                        </td>
+                        <td>
+                            <form method="post" asp-page-handler="UpdateRole" class="inline-role-form" data-ajax-role-form="true">
+                                <input type="hidden" name="userId" value="@user.Id" />
+                                <label for="role-select-@user.Id" class="visually-hidden">Роль для @user.FullName</label>
+                                <select id="role-select-@user.Id" name="role" class="select-compact">
+                                    @foreach (var r in Roles.All)
+                                    {
+                                        <option value="@r" selected="@(r == user.Role)">@r (@TaskUiHelpers.RoleDisplayName(r))</option>
+                                    }
+                                </select>
+                                <button type="submit" class="btn btn--secondary btn--xs">Применить</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<div class="admin-grid">
+    <section class="card-panel">
+        <h2 class="panel-title">Проекты (@Model.Projects.Count)</h2>
+
+        <form method="post" asp-page-handler="CreateProject" class="form-stack form-stack--compact" aria-labelledby="new-project-heading">
+            <h3 id="new-project-heading" class="sub-title">Создать новый проект</h3>
+            <div asp-validation-summary="ModelOnly" class="validation-summary" role="alert"></div>
+
+            <div class="form-grid-2">
+                <div class="form-field">
+                    <label asp-for="NewProject.Key">Ключ <span aria-hidden="true">*</span></label>
+                    <input asp-for="NewProject.Key" required minlength="2" maxlength="16" placeholder="MOBILE" autocorrect="off" spellcheck="false" />
+                    <span asp-validation-for="NewProject.Key" class="field-error"></span>
+                </div>
+                <div class="form-field">
+                    <label asp-for="NewProject.Name">Название <span aria-hidden="true">*</span></label>
+                    <input asp-for="NewProject.Name" required minlength="2" maxlength="120" placeholder="Mobile App" />
+                    <span asp-validation-for="NewProject.Name" class="field-error"></span>
+                </div>
+            </div>
+
+            <div class="form-field">
+                <label asp-for="NewProject.Description">Описание</label>
+                <textarea asp-for="NewProject.Description" rows="2" maxlength="1000"></textarea>
+                <span asp-validation-for="NewProject.Description" class="field-error"></span>
+            </div>
+
+            <button type="submit" class="btn btn--primary btn--sm">Создать проект</button>
+        </form>
+
+        <ul class="admin-entity-list">
+            @foreach (var project in Model.Projects)
+            {
+                <li class="admin-entity-item">
+                    <div>
+                        <span class="project-key project-key--sm">@project.Key</span>
+                        <a asp-page="/Projects/Board" asp-route-id="@project.Id" class="admin-entity-link">@project.Name</a>
+                        <span class="muted-text">(@project.TaskCount задач · владелец: @project.OwnerName)</span>
+                    </div>
+                    <form method="post" asp-page-handler="DeleteProject">
+                        <input type="hidden" name="projectId" value="@project.Id" />
+                        <button type="submit" class="btn btn--danger-ghost btn--xs">Удалить</button>
+                    </form>
+                </li>
+            }
+        </ul>
+    </section>
+
+    <section class="card-panel">
+        <h2 class="panel-title">Пометки (@Model.Labels.Count)</h2>
+
+        <form method="post" asp-page-handler="CreateLabel" class="form-stack form-stack--compact" aria-labelledby="new-label-heading">
+            <h3 id="new-label-heading" class="sub-title">Добавить пометку</h3>
+
+            <div class="form-grid-2">
+                <div class="form-field">
+                    <label asp-for="NewLabel.Name">Название <span aria-hidden="true">*</span></label>
+                    <input asp-for="NewLabel.Name" required minlength="2" maxlength="40" placeholder="performance" autocorrect="off" spellcheck="false" />
+                    <span asp-validation-for="NewLabel.Name" class="field-error"></span>
+                </div>
+
+                <div class="form-field">
+                    <label asp-for="NewLabel.ColorToken">Цвет</label>
+                    <select asp-for="NewLabel.ColorToken">
+                        @foreach (var (token, label) in TaskUiHelpers.LabelPaletteOptions)
+                        {
+                            <option value="@token">@label</option>
+                        }
+                    </select>
+                    <span asp-validation-for="NewLabel.ColorToken" class="field-error"></span>
+                </div>
+            </div>
+
+            <div class="form-field">
+                <label asp-for="NewLabel.Description">Описание</label>
+                <input asp-for="NewLabel.Description" maxlength="200" placeholder="Краткое назначение пометки" />
+                <span asp-validation-for="NewLabel.Description" class="field-error"></span>
+            </div>
+
+            <button type="submit" class="btn btn--primary btn--sm">Создать пометку</button>
+        </form>
+
+        <ul class="admin-entity-list">
+            @foreach (var label in Model.Labels)
+            {
+                <li class="admin-entity-item">
+                    <div>
+                        <span class="label-chip label-chip--@TaskUiHelpers.SafeLabelColorToken(label.ColorToken)">@label.Name</span>
+                        @if (!string.IsNullOrWhiteSpace(label.Description))
+                        {
+                            <span class="muted-text">@label.Description</span>
+                        }
+                    </div>
+                    <form method="post" asp-page-handler="DeleteLabel">
+                        <input type="hidden" name="labelId" value="@label.Id" />
+                        <button type="submit" class="btn btn--danger-ghost btn--xs">Удалить</button>
+                    </form>
+                </li>
+            }
+        </ul>
+    </section>
+</div>
+
+@section Scripts {
+    <script src="~/js/admin.js" asp-append-version="true" defer></script>
+}

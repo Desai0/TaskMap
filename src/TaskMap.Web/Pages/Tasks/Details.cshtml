@@ -1,0 +1,281 @@
+@page "{id:int}"
+@model TaskMap.Web.Pages.Tasks.DetailsModel
+@{
+    var task = Model.TaskItem;
+    ViewData["Title"] = $"{task.Project.Key}-{task.Id} {task.Title}";
+    var isAuthenticated = User.Identity?.IsAuthenticated == true;
+    var isModerator = User.IsInRole(Roles.Admin) || User.IsInRole(Roles.Maintainer);
+}
+
+<section class="task-details-page"
+         id="task-details-root"
+         data-task-id="@task.Id"
+         data-project-id="@task.ProjectId"
+         data-current-user-id="@(Model.CurrentUserId ?? "")"
+         data-is-moderator="@(isModerator ? "true" : "false")"
+         data-board-url="@Url.Page("/Projects/Board", new { id = task.ProjectId })">
+
+    <nav class="breadcrumbs" aria-label="Навигационная цепочка">
+        <a asp-page="/Index">Проекты</a>
+        <span aria-hidden="true">/</span>
+        <a asp-page="/Projects/Board" asp-route-id="@task.ProjectId">@task.Project.Key — @task.Project.Name</a>
+        <span aria-hidden="true">/</span>
+        <span class="tabular" aria-current="page">@task.Project.Key-@task.Id</span>
+    </nav>
+
+    <header class="task-header">
+        <div class="task-header__main">
+            <div class="task-header__badges">
+                <span class="project-key">@task.Project.Key-@task.Id</span>
+                <span class="status-pill" id="details-status-pill">
+                    <span class="status-dot status-dot--@TaskUiHelpers.StatusCssModifier(task.Status)" aria-hidden="true"></span>
+                    <span>@TaskUiHelpers.StatusName(task.Status)</span>
+                </span>
+                <span class="priority-badge priority-badge--@TaskUiHelpers.PriorityCssModifier(task.Priority)">
+                    @TaskUiHelpers.PriorityName(task.Priority)
+                </span>
+                <span class="signalr-pill signalr-pill--offline" id="task-signalr-status" aria-live="polite">
+                    @(isAuthenticated ? "Подключение..." : "Только чтение")
+                </span>
+            </div>
+            <h1 class="page-title">@task.Title</h1>
+            <p class="task-header__sub tabular">
+                Автор: <strong>@task.CreatedBy.FullName</strong> · Создано @TaskUiHelpers.FormatUtcDateTime(task.CreatedAt) · Обновлено @TaskUiHelpers.FormatUtcDateTime(task.UpdatedAt)
+            </p>
+        </div>
+
+        <div class="task-header__actions">
+            <button type="button"
+                    class="btn btn--vote @(Model.HasVoted ? "btn--voted" : "")"
+                    id="details-vote-btn"
+                    aria-pressed="@(Model.HasVoted ? "true" : "false")">
+                <svg class="icon" aria-hidden="true">
+                    <use href="/icons/sprite.svg#chevron-up"></use>
+                </svg>
+                <span>Голос</span>
+                <strong class="tabular" id="details-vote-count">@Model.VoteCount</strong>
+            </button>
+
+            @if (Model.CanEdit)
+            {
+                <a asp-page="/Tasks/Edit" asp-route-id="@task.Id" class="btn btn--secondary">Редактировать</a>
+            }
+
+            @if (Model.CanDelete)
+            {
+                <button type="button" class="btn btn--danger" id="details-delete-task-btn">Удалить</button>
+            }
+        </div>
+    </header>
+
+    <div class="task-layout">
+        <div class="task-main">
+            <section class="card-panel">
+                <h2 class="panel-title">Описание</h2>
+                @if (string.IsNullOrWhiteSpace(task.Description))
+                {
+                    <p class="muted-text">Описание для этой задачи пока не добавлено</p>
+                }
+                else
+                {
+                    <div class="task-description-text">@task.Description</div>
+                }
+            </section>
+
+            <section class="card-panel comments-section" aria-labelledby="comments-heading">
+                <div class="panel-header">
+                    <h2 id="comments-heading" class="panel-title">
+                        Обсуждение (<span class="tabular" id="comments-count">@Model.Comments.Count</span>)
+                    </h2>
+                </div>
+
+                <ul class="comment-list" id="comments-list">
+                    @foreach (var comment in Model.Comments)
+                    {
+                        <li class="comment-card" data-comment-id="@comment.Id">
+                            <div class="comment-card__header">
+                                <div class="comment-card__author">
+                                    <span class="avatar avatar--sm avatar--@comment.AuthorAvatarToken" aria-hidden="true">
+                                        @TaskUiHelpers.GetInitials(comment.AuthorName)
+                                    </span>
+                                    <div>
+                                        <strong class="comment-card__name">@comment.AuthorName</strong>
+                                        <time class="comment-card__time tabular">@TaskUiHelpers.FormatUtcDateTime(comment.CreatedAt)</time>
+                                    </div>
+                                </div>
+                                @if (comment.CanDelete)
+                                {
+                                    <button type="button"
+                                            class="btn btn--ghost btn--xs comment-delete-btn"
+                                            data-comment-id="@comment.Id"
+                                            aria-label="Удалить комментарий автора @comment.AuthorName">
+                                        Удалить
+                                    </button>
+                                }
+                            </div>
+                            <p class="comment-card__body">@comment.Body</p>
+                        </li>
+                    }
+                </ul>
+
+                <p class="muted-text @(Model.Comments.Count > 0 ? "is-hidden" : "")" id="comments-empty-hint">
+                    Комментариев пока нет
+                </p>
+
+                @if (isAuthenticated)
+                {
+                    <form id="comment-form" class="comment-form" aria-labelledby="comment-form-label">
+                        <label id="comment-form-label" for="comment-body-input">Новый комментарий</label>
+                        <textarea id="comment-body-input"
+                                  name="body"
+                                  rows="3"
+                                  maxlength="2000"
+                                  required
+                                  placeholder="Напишите комментарий к задаче"></textarea>
+                        <div class="comment-form__actions">
+                            <span class="shortcut-hint">
+                                <kbd class="kbd">Ctrl</kbd>
+                                <span>+</span>
+                                <kbd class="kbd">Enter</kbd>
+                                <span>для отправки</span>
+                            </span>
+                            <button type="submit" class="btn btn--primary" id="comment-submit-btn">Отправить</button>
+                        </div>
+                    </form>
+                }
+                else
+                {
+                    <div class="callout-info">
+                        <p>
+                            Чтобы оставлять комментарии и голосовать за задачу,
+                            <a asp-page="/Account/Login" asp-route-returnUrl="@Url.Page("/Tasks/Details", new { id = task.Id })">войдите в систему</a>
+                        </p>
+                    </div>
+                }
+            </section>
+        </div>
+
+        <aside class="task-sidebar">
+            <section class="card-panel">
+                <h2 class="panel-title">Параметры</h2>
+
+                <dl class="meta-dl">
+                    <div class="meta-dl__row">
+                        <dt>Статус</dt>
+                        <dd>
+                            @if (Model.CanChangeStatus)
+                            {
+                                <label for="details-status-select" class="visually-hidden">Изменить статус задачи</label>
+                                <select id="details-status-select" class="select-compact">
+                                    @foreach (var status in TaskUiHelpers.OrderedStatuses)
+                                    {
+                                        <option value="@status" selected="@(status == task.Status)">@TaskUiHelpers.StatusName(status)</option>
+                                    }
+                                </select>
+                            }
+                            else
+                            {
+                                <span>@TaskUiHelpers.StatusName(task.Status)</span>
+                            }
+                        </dd>
+                    </div>
+                    <div class="meta-dl__row">
+                        <dt>Приоритет</dt>
+                        <dd>
+                            <span class="priority-badge priority-badge--@TaskUiHelpers.PriorityCssModifier(task.Priority)">
+                                @TaskUiHelpers.PriorityName(task.Priority)
+                            </span>
+                        </dd>
+                    </div>
+                    <div class="meta-dl__row">
+                        <dt>Исполнитель</dt>
+                        <dd>
+                            @if (task.Assignee is not null)
+                            {
+                                <span class="assignee-chip">
+                                    <span class="avatar avatar--xs avatar--@TaskUiHelpers.SafeAvatarToken(task.Assignee.AvatarToken)" aria-hidden="true">
+                                        @TaskUiHelpers.GetInitials(task.Assignee.FullName)
+                                    </span>
+                                    <span>@task.Assignee.FullName</span>
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="muted-text">Не назначен</span>
+                            }
+                        </dd>
+                    </div>
+                    <div class="meta-dl__row">
+                        <dt>Дата начала</dt>
+                        <dd class="tabular">@TaskUiHelpers.FormatDate(task.StartDate)</dd>
+                    </div>
+                    <div class="meta-dl__row">
+                        <dt>Срок выполнения</dt>
+                        <dd class="tabular">@TaskUiHelpers.FormatDate(task.DueDate)</dd>
+                    </div>
+                </dl>
+            </section>
+
+            <section class="card-panel">
+                <h2 class="panel-title">Пометки</h2>
+                <div class="chip-row" id="details-active-labels">
+                    @if (task.TaskLabels.Count == 0)
+                    {
+                        <span class="muted-text" data-empty-labels="true">Пометки не назначены</span>
+                    }
+                    else
+                    {
+                        @foreach (var tl in task.TaskLabels.OrderBy(x => x.Label.Name))
+                        {
+                            <span class="label-chip label-chip--@TaskUiHelpers.SafeLabelColorToken(tl.Label.ColorToken)"
+                                  data-label-id="@tl.Label.Id">@tl.Label.Name</span>
+                        }
+                    }
+                </div>
+
+                @if (Model.CanChangeStatus && Model.AllLabels.Count > 0)
+                {
+                    <fieldset class="fieldset-compact">
+                        <legend>Изменить пометки</legend>
+                        <div class="label-toggle-list" id="details-label-toggles">
+                            @foreach (var label in Model.AllLabels)
+                            {
+                                var toggleId = $"details-label-toggle-{label.Id}";
+                                var attached = Model.AttachedLabelIds.Contains(label.Id);
+                                <div class="label-toggle-row">
+                                    <input type="checkbox"
+                                           id="@toggleId"
+                                           class="details-label-checkbox"
+                                           data-label-id="@label.Id"
+                                           checked="@attached" />
+                                    <label for="@toggleId">
+                                        <span class="label-chip label-chip--@TaskUiHelpers.SafeLabelColorToken(label.ColorToken)">@label.Name</span>
+                                    </label>
+                                </div>
+                            }
+                        </div>
+                    </fieldset>
+                }
+            </section>
+        </aside>
+    </div>
+
+    @if (Model.CanDelete)
+    {
+        <dialog id="confirm-delete-task-dialog" class="modal-dialog" closedby="any" aria-labelledby="confirm-delete-task-title">
+            <h1 id="confirm-delete-task-title" class="modal-dialog__title">Удалить задачу @task.Project.Key-@task.Id?</h1>
+            <p class="modal-dialog__text">
+                Задача «@task.Title», комментарии, голоса и пометки будут удалены без возможности восстановления.
+            </p>
+            <form method="dialog" class="modal-dialog__actions">
+                <button type="submit" value="cancel" class="btn btn--secondary" autofocus>Отмена</button>
+                <button type="submit" value="confirm" class="btn btn--danger">Удалить задачу</button>
+            </form>
+        </dialog>
+    }
+</section>
+
+@section Scripts {
+    <script src="~/lib/signalr/signalr.min.js" asp-append-version="true" defer></script>
+    <script src="~/js/task-details.js" asp-append-version="true" defer></script>
+}

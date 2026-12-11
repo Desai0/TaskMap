@@ -1,0 +1,20 @@
+@page
+@model TaskMap.Web.Pages.Account.AccessDeniedModel
+@{
+    ViewData["Title"] = "Доступ запрещён";
+}
+
+<section class="status-page">
+    <span class="status-page__code status-page__code--danger">403</span>
+    <h1>Доступ запрещён (403)</h1>
+    <p class="page-subtitle">
+        У вашей учётной записи недостаточно прав для этого действия или страницы
+    </p>
+    <div class="status-page__actions">
+        <a asp-page="/Index" class="btn btn--primary">Вернуться к проектам</a>
+        @if (User.Identity?.IsAuthenticated != true)
+        {
+            <a asp-page="/Account/Login" class="btn btn--secondary">Войти под другим аккаунтом</a>
+        }
+    </div>
+</section>

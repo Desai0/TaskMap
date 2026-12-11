@@ -1,0 +1,410 @@
+@page "{id:int}"
+@model TaskMap.Web.Pages.Projects.BoardModel
+@{
+    ViewData["Title"] = $"{Model.Project.Key} — {Model.Project.Name}";
+    var isAuthenticated = User.Identity?.IsAuthenticated == true;
+}
+
+<section class="board-workspace"
+         id="board-root"
+         data-project-id="@Model.Project.Id"
+         data-project-key="@Model.Project.Key">
+
+    <header class="board-header">
+        <div class="board-header__info">
+            <div class="board-header__top">
+                <span class="project-key">@Model.Project.Key</span>
+                <span class="signalr-pill signalr-pill--offline" id="board-signalr-status" aria-live="polite">
+                    @(isAuthenticated ? "Подключение..." : "Режим просмотра")
+                </span>
+                <div class="presence-bar" id="board-presence-bar">
+                    <span class="presence-dot" aria-hidden="true"></span>
+                    <span class="tabular">Онлайн: <strong id="board-online-count">@Model.InitialOnlineUsers.Count</strong></span>
+                    <span class="presence-names" id="board-online-users">
+                        @if (Model.InitialOnlineUsers.Count > 0)
+                        {
+                            @string.Join(", ", Model.InitialOnlineUsers.Select(u => u.FullName))
+                        }
+                    </span>
+                </div>
+            </div>
+            <h1 class="page-title">@Model.Project.Name</h1>
+            <p class="page-subtitle">@Model.Project.Description</p>
+        </div>
+
+        <div class="board-header__actions">
+            <a asp-page="/Index" class="btn btn--ghost btn--sm">Все проекты</a>
+            @if (isAuthenticated)
+            {
+                <a asp-page="/Tasks/Create" asp-route-projectId="@Model.Project.Id" class="btn btn--primary">
+                    <svg class="icon" aria-hidden="true">
+                        <use href="/icons/sprite.svg#plus"></use>
+                    </svg>
+                    <span>Новая задача</span>
+                </a>
+            }
+            else
+            {
+                <a asp-page="/Account/Login"
+                   asp-route-returnUrl="@Url.Page("/Projects/Board", new { id = Model.Project.Id })"
+                   class="btn btn--primary">
+                    Войти для работы
+                </a>
+            }
+        </div>
+    </header>
+
+    <search class="filter-bar">
+        <form method="get" asp-page="/Projects/Board" asp-route-id="@Model.Project.Id" id="board-filter-form" class="filter-bar__form">
+            <div class="filter-field filter-field--search">
+                <div class="filter-field__label-row">
+                    <label for="board-search-input">Поиск задач</label>
+                    <kbd class="kbd" title="Нажмите / для быстрого поиска">/</kbd>
+                </div>
+                <input type="search"
+                       id="board-search-input"
+                       name="q"
+                       value="@Model.Q"
+                       placeholder="Поиск по названию, исполнителю или метке"
+                       autocorrect="off"
+                       spellcheck="false" />
+            </div>
+
+            <div class="filter-field">
+                <label for="board-priority-filter">Приоритет</label>
+                <select id="board-priority-filter" name="priority">
+                    <option value="">Все приоритеты</option>
+                    @foreach (var p in TaskUiHelpers.OrderedPriorities)
+                    {
+                        <option value="@p" selected="@(string.Equals(Model.Priority, p.ToString(), StringComparison.OrdinalIgnoreCase))">
+                            @TaskUiHelpers.PriorityName(p)
+                        </option>
+                    }
+                </select>
+            </div>
+
+            <div class="filter-chips" role="group" aria-label="Фильтр по пометкам">
+                <button type="button"
+                        class="filter-chip @(Model.LabelId is null ? "filter-chip--active" : "")"
+                        data-filter-label=""
+                        aria-pressed="@(Model.LabelId is null ? "true" : "false")">
+                    Все
+                </button>
+                @foreach (var label in Model.AllLabels)
+                {
+                    var active = Model.LabelId == label.Id;
+                    <button type="button"
+                            class="filter-chip @(active ? "filter-chip--active" : "")"
+                            data-filter-label="@label.Id"
+                            aria-pressed="@(active ? "true" : "false")">
+                        <span class="label-dot label-dot--@TaskUiHelpers.SafeLabelColorToken(label.ColorToken)" aria-hidden="true"></span>
+                        <span>@label.Name</span>
+                    </button>
+                }
+            </div>
+
+            <button type="button" class="btn btn--ghost btn--sm" id="board-reset-filters-btn">Сбросить</button>
+        </form>
+    </search>
+
+    <div class="view-tabs" role="tablist" aria-label="Режим отображения проекта">
+        <button type="button"
+                role="tab"
+                id="tab-kanban"
+                class="view-tab"
+                aria-selected="@(Model.IsRoadmapDefault ? "false" : "true")"
+                aria-controls="panel-kanban"
+                tabindex="@(Model.IsRoadmapDefault ? "-1" : "0")">
+            <svg class="icon" aria-hidden="true">
+                <use href="/icons/sprite.svg#kanban"></use>
+            </svg>
+            <span>Канбан</span>
+            <kbd class="kbd">1</kbd>
+        </button>
+        <button type="button"
+                role="tab"
+                id="tab-roadmap"
+                class="view-tab"
+                aria-selected="@(Model.IsRoadmapDefault ? "true" : "false")"
+                aria-controls="panel-roadmap"
+                tabindex="@(Model.IsRoadmapDefault ? "0" : "-1")">
+            <svg class="icon" aria-hidden="true">
+                <use href="/icons/sprite.svg#gantt"></use>
+            </svg>
+            <span>Roadmap</span>
+            <kbd class="kbd">2</kbd>
+        </button>
+    </div>
+
+    <div id="panel-kanban"
+         role="tabpanel"
+         aria-labelledby="tab-kanban"
+         class="kanban-panel"
+         hidden="@Model.IsRoadmapDefault">
+
+        <div class="kanban-board" id="kanban-board">
+            @foreach (var status in TaskUiHelpers.OrderedStatuses)
+            {
+                var columnTasks = Model.TasksByStatus[status];
+                var statusMod = TaskUiHelpers.StatusCssModifier(status);
+                <section class="kanban-column" data-status="@status" aria-labelledby="col-heading-@statusMod">
+                    <header class="kanban-column__header">
+                        <div class="kanban-column__title-wrap">
+                            <span class="status-dot status-dot--@statusMod" aria-hidden="true"></span>
+                            <h2 id="col-heading-@statusMod" class="kanban-column__title">@TaskUiHelpers.StatusName(status)</h2>
+                        </div>
+                        <span class="column-count" data-column-count="@status">@columnTasks.Count</span>
+                    </header>
+
+                    <div class="kanban-column__list" data-dropzone="@status">
+                        @foreach (var card in columnTasks)
+                        {
+                            var labelIdsAttr = string.Join(",", card.Labels.Select(l => l.Id));
+                            var searchText = $"{card.Title} {card.AssigneeName} {string.Join(" ", card.Labels.Select(l => l.Name))}".ToLowerInvariant();
+                            <article class="task-card @(card.CanChangeStatus ? "task-card--draggable" : "")"
+                                     data-task-id="@card.Id"
+                                     data-status="@card.Status"
+                                     data-priority="@card.Priority"
+                                     data-label-ids="@labelIdsAttr"
+                                     data-search-text="@searchText"
+                                     draggable="@(card.CanChangeStatus ? "true" : "false")">
+
+                                <div class="task-card__top">
+                                    <span class="priority-badge priority-badge--@TaskUiHelpers.PriorityCssModifier(card.Priority)">
+                                        @TaskUiHelpers.PriorityName(card.Priority)
+                                    </span>
+                                    <span class="task-card__id">@Model.Project.Key-@card.Id</span>
+                                </div>
+
+                                <h3 class="task-card__title">
+                                    <a asp-page="/Tasks/Details" asp-route-id="@card.Id" class="task-card__link">
+                                        @card.Title
+                                    </a>
+                                </h3>
+
+                                <div class="chip-row task-card__labels" data-card-labels="@card.Id">
+                                    @foreach (var lbl in card.Labels)
+                                    {
+                                        <span class="label-chip label-chip--@lbl.ColorToken" data-label-id="@lbl.Id">@lbl.Name</span>
+                                    }
+                                </div>
+
+                                <div class="task-card__meta">
+                                    @if (!string.IsNullOrWhiteSpace(card.AssigneeName))
+                                    {
+                                        <span class="assignee-chip">
+                                            <span class="avatar avatar--xs avatar--@(card.AssigneeAvatarToken ?? "blue")" aria-hidden="true">
+                                                @TaskUiHelpers.GetInitials(card.AssigneeName)
+                                            </span>
+                                            <span>@card.AssigneeName</span>
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="muted-text">Без исполнителя</span>
+                                    }
+
+                                    @if (card.DueDate.HasValue)
+                                    {
+                                        <span class="due-pill tabular" data-card-due="@card.Id">До @TaskUiHelpers.FormatDate(card.DueDate)</span>
+                                    }
+                                </div>
+
+                                <div class="task-card__footer">
+                                    <div class="task-card__counters">
+                                        <button type="button"
+                                                class="vote-btn @(card.HasVoted ? "vote-btn--active" : "")"
+                                                data-action="vote"
+                                                data-task-id="@card.Id"
+                                                aria-pressed="@(card.HasVoted ? "true" : "false")"
+                                                aria-label="Проголосовать за задачу @card.Title">
+                                            <svg class="icon" aria-hidden="true">
+                                                <use href="/icons/sprite.svg#chevron-up"></use>
+                                            </svg>
+                                            <span data-vote-count="@card.Id">@card.VoteCount</span>
+                                        </button>
+
+                                        <a asp-page="/Tasks/Details"
+                                           asp-route-id="@card.Id"
+                                           class="meta-link"
+                                           aria-label="Комментарии к задаче @card.Title: @card.CommentCount">
+                                            <svg class="icon" aria-hidden="true">
+                                                <use href="/icons/sprite.svg#message-square"></use>
+                                            </svg>
+                                            <span data-comment-count="@card.Id">@card.CommentCount</span>
+                                        </a>
+                                    </div>
+
+                                    <div class="task-card__controls">
+                                        @if (card.CanChangeStatus)
+                                        {
+                                            <button type="button"
+                                                    class="btn btn--ghost btn--xs"
+                                                    data-action="open-labels"
+                                                    data-task-id="@card.Id"
+                                                    data-task-title="@card.Title"
+                                                    aria-label="Настроить пометки для задачи @card.Title">
+                                                Метки
+                                            </button>
+                                        }
+                                        @if (card.CanEdit)
+                                        {
+                                            <a asp-page="/Tasks/Edit"
+                                               asp-route-id="@card.Id"
+                                               class="btn btn--ghost btn--xs"
+                                               aria-label="Редактировать задачу @card.Title">
+                                                Изм.
+                                            </a>
+                                        }
+                                        @if (card.CanDelete)
+                                        {
+                                            <button type="button"
+                                                    class="btn btn--danger-ghost btn--xs"
+                                                    data-action="delete-task"
+                                                    data-task-id="@card.Id"
+                                                    data-task-title="@card.Title"
+                                                    aria-label="Удалить задачу @card.Title">
+                                                Удалить
+                                            </button>
+                                        }
+                                    </div>
+                                </div>
+
+                                @if (card.CanChangeStatus)
+                                {
+                                    <div class="task-card__move-row">
+                                        <label for="move-select-@card.Id" class="visually-hidden">Переместить задачу @card.Title в статус</label>
+                                        <select id="move-select-@card.Id"
+                                                class="select-move"
+                                                data-action="move-select"
+                                                data-task-id="@card.Id">
+                                            @foreach (var st in TaskUiHelpers.OrderedStatuses)
+                                            {
+                                                <option value="@st" selected="@(st == card.Status)">@TaskUiHelpers.StatusName(st)</option>
+                                            }
+                                        </select>
+                                    </div>
+                                }
+                            </article>
+                        }
+                    </div>
+                </section>
+            }
+        </div>
+    </div>
+
+    <div id="panel-roadmap"
+         role="tabpanel"
+         aria-labelledby="tab-roadmap"
+         class="roadmap-panel"
+         hidden="@(!Model.IsRoadmapDefault)">
+
+        <div class="roadmap-card">
+            <div class="roadmap-header">
+                <div class="roadmap-header__info">
+                    <h2 class="panel-title">Таймлайн проекта</h2>
+                    <span class="muted-text tabular">Диапазон: @Model.Roadmap.RangeStartIso — @Model.Roadmap.RangeEndIso</span>
+                </div>
+                <div class="roadmap-legend">
+                    <span class="legend-item"><span class="legend-swatch legend-swatch--critical"></span> Критический</span>
+                    <span class="legend-item"><span class="legend-swatch legend-swatch--high"></span> Высокий</span>
+                    <span class="legend-item"><span class="legend-swatch legend-swatch--medium"></span> Средний</span>
+                    <span class="legend-item"><span class="legend-swatch legend-swatch--low"></span> Низкий</span>
+                </div>
+            </div>
+
+            <div class="roadmap-scale" id="roadmap-scale">
+                <div class="roadmap-scale__label-col">Задача</div>
+                <div class="roadmap-scale__track">
+                    @foreach (var tick in Model.Roadmap.Ticks)
+                    {
+                        <span class="roadmap-tick" data-left-pct="@tick.LeftPct">@tick.Label</span>
+                    }
+                    <span class="roadmap-today-line" data-left-pct="@Model.Roadmap.TodayPct" title="Сегодня">Сегодня</span>
+                </div>
+            </div>
+
+            <div class="roadmap-rows" id="roadmap-rows">
+                @foreach (var row in Model.Roadmap.Bars)
+                {
+                    var card = row.Task;
+                    var labelIdsAttr = string.Join(",", card.Labels.Select(l => l.Id));
+                    var searchText = $"{card.Title} {card.AssigneeName} {string.Join(" ", card.Labels.Select(l => l.Name))}".ToLowerInvariant();
+                    <div class="roadmap-row"
+                         data-roadmap-task-id="@card.Id"
+                         data-priority="@card.Priority"
+                         data-label-ids="@labelIdsAttr"
+                         data-search-text="@searchText">
+
+                        <div class="roadmap-row__meta">
+                            <div class="roadmap-row__title-line">
+                                <span class="status-pill" data-roadmap-status="@card.Id">
+                                    <span class="status-dot status-dot--@TaskUiHelpers.StatusCssModifier(card.Status)" aria-hidden="true"></span>
+                                    <span>@TaskUiHelpers.StatusName(card.Status)</span>
+                                </span>
+                                <a asp-page="/Tasks/Details" asp-route-id="@card.Id" class="roadmap-row__link">
+                                    @card.Title
+                                </a>
+                            </div>
+                            <div class="roadmap-row__sub">
+                                <span class="muted-text tabular" data-roadmap-dates-text="@card.Id">
+                                    @TaskUiHelpers.FormatDate(card.StartDate) — @TaskUiHelpers.FormatDate(card.DueDate)
+                                </span>
+                            </div>
+                        </div>
+
+                        <div class="roadmap-row__track">
+                            <span class="roadmap-today-marker" data-left-pct="@Model.Roadmap.TodayPct" aria-hidden="true"></span>
+                            <a asp-page="/Tasks/Details"
+                               asp-route-id="@card.Id"
+                               class="roadmap-bar roadmap-bar--@TaskUiHelpers.PriorityCssModifier(card.Priority) @(row.IsOverdue ? "roadmap-bar--overdue" : "")"
+                               data-roadmap-bar="@card.Id"
+                               data-start-pct="@row.StartPct"
+                               data-width-pct="@row.WidthPct">
+                                <span class="roadmap-bar__text">@card.Title</span>
+                            </a>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <dialog id="label-picker-dialog" class="modal-dialog" closedby="any" aria-labelledby="label-picker-title">
+        <h1 id="label-picker-title" class="modal-dialog__title">Пометки задачи</h1>
+        <p id="label-picker-subtitle" class="modal-dialog__text"></p>
+        <div class="label-toggle-list" id="label-picker-options">
+            @foreach (var label in Model.AllLabels)
+            {
+                var optId = $"dialog-label-{label.Id}";
+                <div class="label-toggle-row">
+                    <input type="checkbox" id="@optId" class="dialog-label-checkbox" data-label-id="@label.Id" />
+                    <label for="@optId">
+                        <span class="label-chip label-chip--@TaskUiHelpers.SafeLabelColorToken(label.ColorToken)">@label.Name</span>
+                        @if (!string.IsNullOrWhiteSpace(label.Description))
+                        {
+                            <span class="label-checkbox-desc">@label.Description</span>
+                        }
+                    </label>
+                </div>
+            }
+        </div>
+        <form method="dialog" class="modal-dialog__actions">
+            <button type="submit" value="close" class="btn btn--primary" autofocus>Готово</button>
+        </form>
+    </dialog>
+
+    <dialog id="confirm-delete-dialog" class="modal-dialog" closedby="any" aria-labelledby="confirm-delete-title">
+        <h1 id="confirm-delete-title" class="modal-dialog__title">Удалить задачу?</h1>
+        <p id="confirm-delete-text" class="modal-dialog__text"></p>
+        <form method="dialog" class="modal-dialog__actions">
+            <button type="submit" value="cancel" class="btn btn--secondary" autofocus>Отмена</button>
+            <button type="submit" value="confirm" class="btn btn--danger">Удалить</button>
+        </form>
+    </dialog>
+</section>
+
+@section Scripts {
+    <script src="~/lib/signalr/signalr.min.js" asp-append-version="true" defer></script>
+    <script src="~/js/board.js" asp-append-version="true" defer></script>
+}

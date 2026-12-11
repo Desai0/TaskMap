@@ -1,0 +1,94 @@
+@page
+@model TaskMap.Web.Pages.Account.RegisterModel
+@{
+    ViewData["Title"] = "Регистрация";
+}
+
+<section class="auth-shell">
+    <div class="auth-card">
+        <div class="auth-card__header">
+            <h1 class="page-title">Регистрация</h1>
+            <p class="page-subtitle">Учётная запись для работы с задачами и обсуждениями</p>
+        </div>
+
+        <form method="post" asp-route-returnUrl="@Model.ReturnUrl" class="form-stack" aria-labelledby="register-form-heading">
+            <span id="register-form-heading" class="visually-hidden">Форма регистрации</span>
+            <div asp-validation-summary="ModelOnly" class="validation-summary" role="alert"></div>
+
+            <div class="form-field">
+                <label asp-for="Input.FullName">Имя и фамилия <span aria-hidden="true">*</span></label>
+                <input asp-for="Input.FullName"
+                       autocomplete="name"
+                       enterkeyhint="next"
+                       required
+                       minlength="2"
+                       maxlength="120" />
+                <span asp-validation-for="Input.FullName" class="field-error"></span>
+            </div>
+
+            <div class="form-field">
+                <label asp-for="Input.JobTitle">Должность или специализация</label>
+                <span id="job-title-hint" class="field-hint">Необязательно, например: Backend Engineer</span>
+                <input asp-for="Input.JobTitle"
+                       autocomplete="organization-title"
+                       aria-describedby="job-title-hint"
+                       enterkeyhint="next"
+                       maxlength="80" />
+                <span asp-validation-for="Input.JobTitle" class="field-error"></span>
+            </div>
+
+            <div class="form-field">
+                <label asp-for="Input.Email">Электронная почта <span aria-hidden="true">*</span></label>
+                <input asp-for="Input.Email"
+                       type="email"
+                       autocomplete="username"
+                       autocorrect="off"
+                       autocapitalize="none"
+                       spellcheck="false"
+                       enterkeyhint="next"
+                       required />
+                <span asp-validation-for="Input.Email" class="field-error"></span>
+            </div>
+
+            <div class="form-field">
+                <div class="field-label-row">
+                    <label asp-for="Input.Password">Пароль <span aria-hidden="true">*</span></label>
+                    <button type="button"
+                            class="btn-link"
+                            data-password-toggle="Input_Password"
+                            aria-pressed="false"
+                            aria-controls="Input_Password">
+                        Показать пароль
+                    </button>
+                </div>
+                <span id="password-hint" class="field-hint">Минимум 6 символов и хотя бы одна цифра</span>
+                <input asp-for="Input.Password"
+                       type="password"
+                       autocomplete="new-password"
+                       aria-describedby="password-hint"
+                       enterkeyhint="next"
+                       minlength="6"
+                       required />
+                <span asp-validation-for="Input.Password" class="field-error"></span>
+            </div>
+
+            <div class="form-field">
+                <label asp-for="Input.ConfirmPassword">Подтверждение пароля <span aria-hidden="true">*</span></label>
+                <input asp-for="Input.ConfirmPassword"
+                       type="password"
+                       autocomplete="new-password"
+                       enterkeyhint="done"
+                       minlength="6"
+                       required />
+                <span asp-validation-for="Input.ConfirmPassword" class="field-error"></span>
+            </div>
+
+            <button type="submit" class="btn btn--primary btn--full">Создать аккаунт</button>
+        </form>
+
+        <p class="auth-card__footer">
+            Уже есть учётная запись?
+            <a asp-page="/Account/Login" asp-route-returnUrl="@Model.ReturnUrl">Войти</a>
+        </p>
+    </div>
+</section>

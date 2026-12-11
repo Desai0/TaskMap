@@ -1,0 +1,87 @@
+@page
+@model TaskMap.Web.Pages.Account.LoginModel
+@{
+    ViewData["Title"] = "Вход";
+}
+
+<section class="auth-shell">
+    <div class="auth-card">
+        <div class="auth-card__header">
+            <h1 class="page-title">Вход в TaskMap</h1>
+            <p class="page-subtitle">Доступ к Kanban-доске, Roadmap и обсуждениям задач</p>
+        </div>
+
+        <form method="post" asp-route-returnUrl="@Model.ReturnUrl" class="form-stack" aria-labelledby="login-form-heading">
+            <span id="login-form-heading" class="visually-hidden">Форма входа</span>
+            <div asp-validation-summary="ModelOnly" class="validation-summary" role="alert"></div>
+
+            <div class="form-field">
+                <label asp-for="Input.Email">Электронная почта <span aria-hidden="true">*</span></label>
+                <input asp-for="Input.Email"
+                       type="email"
+                       autocomplete="username"
+                       autocorrect="off"
+                       autocapitalize="none"
+                       spellcheck="false"
+                       enterkeyhint="next"
+                       required />
+                <span asp-validation-for="Input.Email" class="field-error"></span>
+            </div>
+
+            <div class="form-field">
+                <div class="field-label-row">
+                    <label asp-for="Input.Password">Пароль <span aria-hidden="true">*</span></label>
+                    <button type="button"
+                            class="btn-link"
+                            data-password-toggle="Input_Password"
+                            aria-pressed="false"
+                            aria-controls="Input_Password">
+                        Показать пароль
+                    </button>
+                </div>
+                <input asp-for="Input.Password"
+                       type="password"
+                       autocomplete="current-password"
+                       enterkeyhint="done"
+                       required />
+                <span asp-validation-for="Input.Password" class="field-error"></span>
+            </div>
+
+            <div class="checkbox-inline">
+                <input asp-for="Input.RememberMe" type="checkbox" />
+                <label asp-for="Input.RememberMe">Запомнить меня на этом устройстве</label>
+            </div>
+
+            <button type="submit" class="btn btn--primary btn--full">Войти</button>
+        </form>
+
+        <details class="demo-accounts">
+            <summary class="demo-accounts__summary">Демо-аккаунты для локального тестирования</summary>
+            <div class="demo-accounts__body">
+                <dl class="demo-list">
+                    <div>
+                        <dt>Admin</dt>
+                        <dd><code>admin@taskmap.local</code> / <code>Admin123!</code></dd>
+                    </div>
+                    <div>
+                        <dt>Maintainer</dt>
+                        <dd><code>maintainer@taskmap.local</code> / <code>Maint123!</code></dd>
+                    </div>
+                    <div>
+                        <dt>User (Алиса)</dt>
+                        <dd><code>alice@taskmap.local</code> / <code>User123!</code></dd>
+                    </div>
+                    <div>
+                        <dt>User (Борис)</dt>
+                        <dd><code>bob@taskmap.local</code> / <code>User123!</code></dd>
+                    </div>
+                </dl>
+            </div>
+        </details>
+
+        <p class="auth-card__footer">
+            Нет аккаунта?
+            <a asp-page="/Account/Register" asp-route-returnUrl="@Model.ReturnUrl">Зарегистрироваться</a>
+        </p>
+    </div>
+</section>
